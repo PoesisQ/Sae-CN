@@ -5,7 +5,10 @@ import { DockOutline } from "dock.slint";
 import { SmoothSurface } from "surface.slint";
 
 export struct Mark { x:float, y:float, w:float, h:float }
-export struct PageTile { source:image, w:float, h:float, selection:[Mark], matches:[Mark] }
+export struct PdfTile { page-w: float, page-h: float, scale: float, full-w: float, full-h: float, crop-x: float, crop-y: float }
+export struct PdfZoomPreview { factor: float, fit-width: bool, fit-cover: bool, pan-x: float, pan-y: float }
+export struct PagePlacement { scale: float, x: float, y: float }
+export struct PageTile { source:image, w:float, h:float, selection:[Mark], matches:[Mark], pdf: PdfTile }
 export struct PdfPresets { width: float, fill: float, count: int, second: int }
 export struct CoverRect { x: float, y: float, w: float, h: float, window-w: float, window-h: float }
 export struct PageScene { paper: color, viewport-w: float, viewport-h: float, columns: int, rows: int, flow: bool, fit: bool, inset: float }
@@ -441,9 +444,12 @@ component PagePane inherits Rectangle {
     in property <int> join-edge: 0;
     in property <bool> pannable: false;
     in property <bool> fit-preview: false;
+    in property <PagePlacement> zoom-placement;
     // Keep a whole PDF page fitted while the worker draws its new native tile.
     property <float> fit-scale: min(root.width / 1px / max(1,root.page-width),root.height / 1px / max(1,root.page-height));
-    property <float> display-scale: root.fit-preview && root.page-width > 0 && root.page-height > 0 && abs(root.fit-scale - 1) > 0.006 ? root.fit-scale : 1;
+    property <bool> live-zoom: root.zoom-placement.scale > 0;
+    property <float> display-scale: root.live-zoom ? root.zoom-placement.scale
+        : root.fit-preview && root.page-width > 0 && root.page-height > 0 && abs(root.fit-scale - 1) > 0.006 ? root.fit-scale : 1;
     callback select-text(float,float,float,float);
     callback hit(float,float);
     callback wheel(float);
@@ -455,8 +461,9 @@ component PagePane inherits Rectangle {
     horizontal-stretch: 1; vertical-stretch: 1;
     clip: true;
     image := Image {
-        x: root.join-edge < 0 ? parent.width - self.width : root.join-edge > 0 ? 0px : (parent.width - self.width) / 2;
-        y: max(0px, (parent.height - self.height) / 2);
+        x: root.live-zoom ? root.zoom-placement.x * 1px
+            : root.join-edge < 0 ? parent.width - self.width : root.join-edge > 0 ? 0px : (parent.width - self.width) / 2;
+        y: root.live-zoom ? root.zoom-placement.y * 1px : max(0px, (parent.height - self.height) / 2);
         width: root.page-width * root.display-scale * 1px; height: root.page-height * root.display-scale * 1px;
         source: root.source; image-fit: contain;
         for mark in root.matches: Rectangle {
@@ -927,7 +934,7 @@ export component ReaderWindow inherits Window {
     pure callback backdrop(PageScene, [PageTile], int) -> image;
     property <PageScene> page-scene: {paper:ReaderTheme.paper, viewport-w:canvas.width/1px, viewport-h:canvas.height/1px,
         columns:root.grid-columns, rows:root.grid-rows, flow:root.reflowable, inset:root.page-inset/1px,
-        fit:!root.reflowable && root.pdf-zoom-stop == 1 && !root.pdf-pannable};
+        fit:!root.reflowable && root.pdf-fit-page-frame && !root.pdf-pannable};
     property <image> empty-image;
     property <bool> needs-glass: root.has-document && (root.top-visible || root.bottom-visible || root.show-search
         || root.show-contents || root.show-settings || root.status != "");
@@ -995,6 +1002,9 @@ export component ReaderWindow inherits Window {
     in property <bool> effective-spread: false;
     in property <string> search-status: "";
     in property <float> pdf-zoom: 1;
+    in property <bool> pdf-fit-page-frame: true;
+    in property <PdfZoomPreview> pdf-zoom-preview;
+    pure callback place-zoom-preview(PdfZoomPreview, PdfTile, float, float, int, float) -> PagePlacement;
     in property <PdfPresets> pdf-presets: {width:1,fill:1,count:1,second:0};
     out property <float> pdf-fit-width-zoom: root.pdf-presets.width;
     out property <float> pdf-fill-zoom: root.pdf-presets.fill;
@@ -1208,7 +1218,10 @@ export component ReaderWindow inherits Window {
                 height: parent.height / root.grid-rows;
                 source: tile.source; page-width: tile.w; page-height: tile.h;
                 selection: tile.selection; matches: tile.matches; pannable: root.pdf-pannable;
-                fit-preview: !root.reflowable && root.pdf-zoom-stop == 1 && !root.pdf-pannable;
+                fit-preview: root.page-scene.fit;
+                zoom-placement: !root.reflowable && root.pdf-zoom-preview.factor > 0
+                    ? root.place-zoom-preview(root.pdf-zoom-preview,tile.pdf,self.width/1px,self.height/1px,self.join-edge,1px/1phx)
+                    : { scale: 0, x: 0, y: 0 };
                 turn-mode: 2 * self.column + 1 < root.grid-columns ? -1 : 2 * self.column + 1 > root.grid-columns ? 1 : 0;
                 join-edge: !root.reflowable && root.grid-columns == 2 ? self.turn-mode : 0;
                 select-text(a,b,c,d) => { if root.zoom-pinned { root.dismiss-panels(); } keyboard.focus(); root.select-text(i,a,b,c,d); }

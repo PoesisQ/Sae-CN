@@ -20,6 +20,69 @@ fn drag(ui: &ReaderWindow, from: LogicalPosition, to: LogicalPosition) {
     });
 }
 
+fn page_pixels(ui: &ReaderWindow, columns: i32, visible: i32) -> anyhow::Result<Vec<blake3::Hash>> {
+    let pixels = ui.window().take_snapshot()?;
+    let width = pixels.width();
+    let w = width / columns as u32;
+    let h = pixels.height() / ui.get_grid_rows().max(1) as u32;
+    Ok((0..visible as u32)
+        .map(|index| {
+            let x = index % columns as u32 * w + w / 4;
+            let y = index / columns as u32 * h + h / 4;
+            let mut hash = blake3::Hasher::new();
+            for row in y..y + h / 2 {
+                let start = ((row * width + x) * 4) as usize;
+                hash.update(&pixels.as_bytes()[start..start + (w / 2 * 4) as usize]);
+            }
+            hash.finalize()
+        })
+        .collect())
+}
+
+fn preview_drag(
+    ui: &ReaderWindow,
+    state: &Arc<Mutex<State>>,
+    columns: i32,
+    visible: i32,
+) -> anyhow::Result<()> {
+    let window = ui.window();
+    let from = LogicalPosition::new(ui.get_knob_center_x(), ui.get_knob_center_y());
+    let near = LogicalPosition::new(from.x + 44.0, from.y);
+    let far = LogicalPosition::new(from.x + 108.0, from.y);
+    let button = PointerEventButton::Left;
+    let revision = ui.get_page_revision();
+    window.dispatch_event(WindowEvent::PointerMoved { position: from });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: from,
+        button,
+    });
+    // All snapshots happen in the same UI event, before a worker result can
+    // replace the bitmap. Exclude the toolbar and dial from the sampled tiles.
+    let result =
+        (|| {
+            let original = page_pixels(ui, columns, visible)?;
+            window.dispatch_event(WindowEvent::PointerMoved { position: far });
+            let enlarged = page_pixels(ui, columns, visible)?;
+            window.dispatch_event(WindowEvent::PointerMoved { position: near });
+            let reduced = page_pixels(ui, columns, visible)?;
+            anyhow::ensure!(
+                ui.get_zoom_dragging()
+                    && ui.get_page_revision() == revision
+                    && state.lock().unwrap().zoom_pending
+                    && original.iter().zip(&enlarged).zip(&reduced).all(
+                        |((old, large), small)| old != large && large != small && old != small
+                    ),
+                "one or more PDF tiles failed to follow held drag movement"
+            );
+            Ok(())
+        })();
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: near,
+        button,
+    });
+    result
+}
+
 pub(super) fn step(ui: &ReaderWindow, state: &Arc<Mutex<State>>, run: &mut Run) -> bool {
     let n = run.step;
     let corners = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
@@ -74,6 +137,21 @@ pub(super) fn step(ui: &ReaderWindow, state: &Arc<Mutex<State>>, run: &mut Run) 
             run.errors
                 .push("return from outline did not restore position".into());
         }
+        if n == 12 {
+            let request = s.request.as_ref().unwrap();
+            let stop = crate::Stop::from_fit(request.view.fit_width, request.view.fit_cover);
+            let settled = std::iter::once(f)
+                .chain(s.right.iter())
+                .chain(&s.extra)
+                .all(|tile| {
+                    let fit = crate::CellFit::new(tile.page_size, (w, h), request.dpi);
+                    (fit.scale(stop, request.pdf_zoom) - tile.scale).abs() < 0.001
+                });
+            if ui.get_pdf_zoom() <= 1.0 || ui.get_pdf_zoom_preview().factor > 0.0 || !settled {
+                run.errors
+                    .push("exact PDF tiles did not replace the held zoom preview".into());
+            }
+        }
     }
     match n {
         0 => {
@@ -120,6 +198,14 @@ pub(super) fn step(ui: &ReaderWindow, state: &Arc<Mutex<State>>, run: &mut Run) 
             }
         }
         9 => ui.invoke_back(),
+        10 => ui.invoke_typography("fit-page".into(), 0.0),
+        11 => {
+            ui.set_show_toolbar(true);
+            ui.set_bottom_hover(true);
+            if let Err(error) = preview_drag(ui, state, columns, visible) {
+                run.errors.push(error.to_string());
+            }
+        }
         _ => return true,
     }
     false

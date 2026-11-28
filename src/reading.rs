@@ -90,6 +90,7 @@ pub struct Update {
     pub encoding: Option<String>,
     pub pan: [f32; 2],
     pub pdf_presets: Presets,
+    pub pdf_fit_page: bool,
     pub input_pan: [f32; 2],
 }
 struct Pending {
@@ -505,6 +506,9 @@ impl Worker {
                             encoding: b.encoding.clone(),
                             pan,
                             pdf_presets,
+                            pdf_fit_page: request.pdf_zoom == 1.0
+                                && !request.view.fit_width
+                                && !request.view.fit_cover,
                             input_pan: request.view.pan,
                         })
                     })();

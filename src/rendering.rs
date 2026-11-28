@@ -91,6 +91,7 @@ pub struct Frame {
     pub scale: f32,
     pub dpi: f32,
     pub origin: (f32, f32),
+    pub crop_offset: (f32, f32),
     pub overflow: (f32, f32),
     pub render_ms: f64,
 }
@@ -309,6 +310,10 @@ impl Cache {
             scale,
             dpi,
             origin,
+            crop_offset: (
+                (clip.x0 - full.x0) as f32 / dpi,
+                (clip.y0 - full.y0) as f32 / dpi,
+            ),
             overflow: (
                 (full.width() - clip.width()) as f32 / dpi,
                 (full.height() - clip.height()) as f32 / dpi,

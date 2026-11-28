@@ -5,7 +5,7 @@ use sae_reader::{
     rendering::{Bounds, Frame},
     settings::Typography,
     storage::{self, BookState, Preferences},
-    zoom::{self, Drag, Grip, Position, Presets, Stop},
+    zoom::{self, CellFit, Drag, Grip, Position, Presets, Stop},
 };
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -184,6 +184,35 @@ fn zoom_presets(ui: &ReaderWindow) -> Presets {
     }
 }
 
+fn place_zoom_preview(
+    preview: PdfZoomPreview,
+    tile: PdfTile,
+    width: f32,
+    height: f32,
+    spine: i32,
+    dpi: f32,
+) -> PagePlacement {
+    let fit = CellFit::new((tile.page_w, tile.page_h), (width, height), dpi);
+    let stop = Stop::from_fit(preview.fit_width, preview.fit_cover);
+    let scale = fit.scale(stop, preview.factor) / tile.scale;
+    let remaining_x = width - tile.full_w * scale;
+    let remaining_y = height - tile.full_h * scale;
+    // Match the native tile's pan if a page overflows, or its spine alignment
+    // and centering if it fits. The previous bitmap may already be cropped.
+    let align_x = match spine {
+        -1 => 1.0,
+        1 => 0.0,
+        _ => 0.5,
+    };
+    PagePlacement {
+        scale,
+        x: remaining_x.max(0.0) * align_x
+            + remaining_x.min(0.0) * preview.pan_x
+            + tile.crop_x * scale,
+        y: remaining_y.max(0.0) * 0.5 + remaining_y.min(0.0) * preview.pan_y + tile.crop_y * scale,
+    }
+}
+
 fn edit_zoom(state: &Arc<Mutex<State>>, ui: &ReaderWindow, name: &str, value: f32) -> bool {
     if ui.get_reflowable() || !ui.get_has_document() {
         return false;
@@ -240,6 +269,15 @@ fn apply_zoom(s: &mut State, ui: &ReaderWindow, position: Position, reset_pan: b
     }
     ui.set_pdf_zoom(position.value);
     ui.set_pdf_zoom_stop(zoom_presets(ui).canonical(position.stop) as i32);
+    if (changed || panned) && (s.zoom_drag.is_some() || ui.get_pdf_zoom_preview().factor > 0.0) {
+        ui.set_pdf_zoom_preview(PdfZoomPreview {
+            factor: zoom,
+            fit_width,
+            fit_cover,
+            pan_x: request.view.pan[0],
+            pan_y: request.view.pan[1],
+        });
+    }
     s.zoom_pending |= changed || panned;
     changed || panned
 }
@@ -300,6 +338,7 @@ fn run() -> anyhow::Result<()> {
     let ui = ReaderWindow::new()?;
     ui.on_glass(glass::draw);
     ui.on_backdrop(|scene, pages, _revision| glass::backdrop(scene, pages));
+    ui.on_place_zoom_preview(place_zoom_preview);
     ui.global::<Materials>().on_face(glass::panel);
     ui.global::<Materials>().on_dock_edge(glass::dock_edge);
     ui.global::<Materials>().on_zoom_lens(glass::zoom_lens);
@@ -412,6 +451,15 @@ fn run() -> anyhow::Result<()> {
                                     h: frame.display_height,
                                     selection: ModelRc::default(),
                                     matches: marks(hits),
+                                    pdf: PdfTile {
+                                        page_w: frame.page_size.0,
+                                        page_h: frame.page_size.1,
+                                        scale: frame.scale,
+                                        full_w: frame.display_width + frame.overflow.0,
+                                        full_h: frame.display_height + frame.overflow.1,
+                                        crop_x: frame.crop_offset.0,
+                                        crop_y: frame.crop_offset.1,
+                                    },
                                 }
                             })
                             .collect();
@@ -444,6 +492,7 @@ fn run() -> anyhow::Result<()> {
                     ui.set_book_title(update.title.into());
                     ui.set_reflowable(update.reflowable);
                     ui.set_pdf_presets(update.pdf_presets.into());
+                    ui.set_pdf_fit_page_frame(update.pdf_fit_page);
                     if !update.reflowable {
                         if let Some(request) = &s.request {
                             let fit =
@@ -530,9 +579,13 @@ fn run() -> anyhow::Result<()> {
                             request.view.pan = update.pan;
                         }
                     }
+                    if !s.zoom_pending {
+                        ui.set_pdf_zoom_preview(PdfZoomPreview::default());
+                    }
                 }
                 Err(error) => {
                     ui.set_opening_document(false);
+                    ui.set_pdf_zoom_preview(PdfZoomPreview::default());
                     s.completed_generation = generation;
                     ui.set_status(format!("无法读取：{error:#}").into());
                     if s.frame.is_none() {
@@ -1550,6 +1603,7 @@ fn open(path: PathBuf, ui: &ReaderWindow, state: &Arc<Mutex<State>>, mailbox: &A
             .is_some_and(|e| e.eq_ignore_ascii_case("txt") || e.eq_ignore_ascii_case("md")),
     );
     ui.set_pdf_zoom(1.0);
+    ui.set_pdf_zoom_preview(PdfZoomPreview::default());
     ui.set_pdf_presets(Presets::PAGE.into());
     ui.set_pdf_zoom_stop(1);
     ui.set_zoom_pinned(false);
