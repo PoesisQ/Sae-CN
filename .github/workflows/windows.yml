@@ -120,3 +120,12 @@ jobs:
           path: artifacts/ci/**/*.png
           if-no-files-found: ignore
           retention-days: 3
+      - name: Build the Windows installation candidate
+        run: cargo build --locked --release --bin sae-reader
+      - name: Preserve the installation candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installation-candidate
+          path: target/x86_64-pc-windows-msvc/release/sae-reader.exe
+          if-no-files-found: error
+          retention-days: 3
