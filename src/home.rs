@@ -120,6 +120,8 @@ pub(crate) struct Cover {
     reveal: RefCell<Option<reveal::Dissolve>>,
     period: Option<Duration>,
     started: Cell<Option<Instant>>,
+    reveal_started: Cell<Option<Instant>>,
+    last_frame: Cell<Instant>,
     played: Cell<Duration>,
     last_input: Cell<Instant>,
     focused: Cell<bool>,
@@ -150,6 +152,8 @@ impl Cover {
             reveal: RefCell::default(),
             period,
             started: Cell::new(None),
+            reveal_started: Cell::new(None),
+            last_frame: Cell::new(Instant::now()),
             played: Cell::new(Duration::ZERO),
             last_input: Cell::new(Instant::now()),
             focused: Cell::new(false),
@@ -240,6 +244,7 @@ impl Cover {
     fn retire(&self, ui: &ReaderWindow) {
         self.retired.set(true);
         self.pause();
+        self.reveal_started.set(None);
         ui.set_home_session(false);
         ui.set_home_transition(false);
         ui.set_home_reveal_progress(0.0);
@@ -250,6 +255,9 @@ impl Cover {
         self.reveal.replace(None);
         self.stamp.replace(None);
         self.field.replace(None);
+        if ui.window().is_visible() {
+            crate::presentation::redraw_canvas(ui.window());
+        }
     }
 
     fn visible(&self, ui: &ReaderWindow) -> bool {
@@ -290,38 +298,8 @@ impl Cover {
         ui.set_home_transition(true);
         #[cfg(feature = "qa")]
         ui.set_home_reveal_frames(ui.get_home_reveal_frames() + 1);
-        let start = Instant::now();
-        let weak = Rc::downgrade(self);
-        let window = ui.as_weak();
-        self.timer
-            .start(TimerMode::Repeated, reveal::FRAME_INTERVAL, move || {
-                let (Some(home), Some(ui)) = (weak.upgrade(), window.upgrade()) else {
-                    return;
-                };
-                if home.retired.get() || !ui.get_home_transition() {
-                    return;
-                }
-                let elapsed = start.elapsed();
-                if !home.visible(&ui) || elapsed >= reveal::DURATION {
-                    home.retire(&ui);
-                    return;
-                }
-                let next = home
-                    .reveal
-                    .borrow_mut()
-                    .as_mut()
-                    .and_then(|r| r.frame(elapsed));
-                if let Some(frame) = next {
-                    ui.set_home_reveal_frame(frame);
-                    ui.set_home_reveal_progress(
-                        elapsed.as_secs_f32() / reveal::DURATION.as_secs_f32(),
-                    );
-                    #[cfg(feature = "qa")]
-                    ui.set_home_reveal_frames(ui.get_home_reveal_frames() + 1);
-                } else {
-                    home.retire(&ui);
-                }
-            });
+        self.reveal_started.set(Some(Instant::now()));
+        self.arm(ui, reveal::FRAME_INTERVAL);
     }
     fn pause(&self) {
         self.timer.stop();
@@ -351,45 +329,94 @@ impl Cover {
             return;
         }
         self.started.set(Some(Instant::now()));
+        self.arm(ui, period);
+    }
+
+    fn arm(self: &Rc<Self>, ui: &ReaderWindow, period: Duration) {
+        self.last_frame.set(Instant::now());
         let weak = Rc::downgrade(self);
         let window = ui.as_weak();
+        #[cfg(feature = "qa")]
+        let moves_only = crate::qa::opening_moves_only();
         self.timer.start(TimerMode::Repeated, period, move || {
+            // A native move can arrive while Windows is holding the event loop.
+            #[cfg(feature = "qa")]
+            if moves_only {
+                return;
+            }
             if let (Some(home), Some(ui)) = (weak.upgrade(), window.upgrade()) {
-                // Slint may already have queued this tick when a picker or document
-                // retires the cover in the same event-loop turn.
-                let Some(started) = home.started.get() else {
-                    return;
-                };
-                if home.last_input.get().elapsed() >= Duration::from_secs(60) || !home.visible(&ui)
-                {
-                    home.pause();
-                    return;
-                }
-                let size = ui.window().size();
-                let size = Field::dimensions(size.width, size.height);
-                let mut field = home.field.borrow_mut();
-                if field.as_ref().is_none_or(|f| f.size != size) {
-                    *field = Field::new(
-                        if ui.get_blue_cover() {
-                            Kind::Blue
-                        } else {
-                            Kind::Plasma
-                        },
-                        size,
-                    );
-                }
-                let elapsed = home.played.get() + started.elapsed();
-                if let Some(frame) = field.as_mut().and_then(|f| f.render(elapsed.as_secs_f32())) {
-                    ui.set_home_frame(frame);
-                    #[cfg(feature = "qa")]
-                    ui.set_home_frames(ui.get_home_frames() + 1);
-                } else {
-                    home.pause();
-                    *field = None;
-                    ui.set_home_frame(Image::default());
-                }
+                home.advance(&ui);
             }
         });
+    }
+
+    fn advance(&self, ui: &ReaderWindow) {
+        // Native title-bar moves can keep the Windows message loop active
+        // while the Slint timer waits. Both routes use the same frame budget.
+        let now = Instant::now();
+        let period = if self.reveal_started.get().is_some() {
+            reveal::FRAME_INTERVAL
+        } else {
+            let Some(period) = self.period else { return };
+            period
+        };
+        if self.retired.get() || now - self.last_frame.get() + Duration::from_millis(2) < period {
+            return;
+        }
+        self.last_frame.set(now);
+        if let Some(started) = self.reveal_started.get() {
+            self.advance_reveal(ui, now - started);
+        } else if let Some(started) = self.started.get() {
+            // Clearing started also invalidates a queued timer tick.
+            self.advance_cover(ui, self.played.get() + (now - started));
+        }
+    }
+
+    fn advance_reveal(&self, ui: &ReaderWindow, elapsed: Duration) {
+        if !self.visible(ui) || elapsed >= reveal::DURATION {
+            self.retire(ui);
+            return;
+        }
+        let next = self
+            .reveal
+            .borrow_mut()
+            .as_mut()
+            .and_then(|r| r.frame(elapsed));
+        if let Some(frame) = next {
+            ui.set_home_reveal_frame(frame);
+            ui.set_home_reveal_progress(elapsed.as_secs_f32() / reveal::DURATION.as_secs_f32());
+            #[cfg(feature = "qa")]
+            ui.set_home_reveal_frames(ui.get_home_reveal_frames() + 1);
+        } else {
+            self.retire(ui);
+        }
+    }
+
+    fn advance_cover(&self, ui: &ReaderWindow, elapsed: Duration) {
+        if self.last_input.get().elapsed() >= Duration::from_secs(60) || !self.visible(ui) {
+            self.pause();
+            return;
+        }
+        let size = ui.window().size();
+        let size = Field::dimensions(size.width, size.height);
+        let mut field = self.field.borrow_mut();
+        if field.as_ref().is_none_or(|f| f.size != size) {
+            let kind = if ui.get_blue_cover() {
+                Kind::Blue
+            } else {
+                Kind::Plasma
+            };
+            *field = Field::new(kind, size);
+        }
+        if let Some(frame) = field.as_mut().and_then(|f| f.render(elapsed.as_secs_f32())) {
+            ui.set_home_frame(frame);
+            #[cfg(feature = "qa")]
+            ui.set_home_frames(ui.get_home_frames() + 1);
+        } else {
+            self.pause();
+            *field = None;
+            ui.set_home_frame(Image::default());
+        }
     }
 
     pub fn event(self: &Rc<Self>, ui: &ReaderWindow, event: &WindowEvent) {
@@ -424,7 +451,8 @@ impl Cover {
                 self.pause();
                 return;
             }
-            WindowEvent::Resized(_)
+            WindowEvent::Moved(_)
+            | WindowEvent::Resized(_)
             | WindowEvent::KeyboardInput { .. }
             | WindowEvent::MouseInput { .. }
             | WindowEvent::CursorEntered { .. }
@@ -432,7 +460,11 @@ impl Cover {
             _ => return,
         }
         self.last_input.set(Instant::now());
-        if !self.timer.running() {
+        if self.timer.running() {
+            if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+                self.advance(ui);
+            }
+        } else {
             self.resume(ui);
         }
     }

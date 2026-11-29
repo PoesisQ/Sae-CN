@@ -69,6 +69,13 @@ jobs:
           python scripts/qa-windows.py --exe $exe --no-activate --scenario zoom-presets --fixture tests/fixtures/slides.pdf --scale 0.75 --output artifacts/ci/zoom-presets
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/check-opening-transition.py --exe $exe --output artifacts/ci/opening
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($case in 'txt-edge', 'txt-moving') {
+            $env:SAE_READER_QA_OPEN_CASE = $case
+            python scripts/qa-windows.py --exe $exe --blank --scenario opening --cover plasma --scale 1 --output "artifacts/ci/$case"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Remove-Item Env:SAE_READER_QA_OPEN_CASE
       - name: Check the wordmark against both animated covers
         shell: pwsh
         run: |

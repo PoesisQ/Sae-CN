@@ -19,6 +19,7 @@ slint::include_modules!();
 mod file_drop;
 mod glass;
 mod home;
+mod presentation;
 #[cfg(feature = "qa")]
 mod qa;
 
@@ -1326,6 +1327,7 @@ fn run() -> anyhow::Result<()> {
         let mut file_drop = file_drop::FileDrop::default();
         let mut modifiers = winit::keyboard::ModifiersState::empty();
         let mut maximize_pending = false;
+        let mut exposure = presentation::Exposure::default();
         // Window-level shortcuts work while a button, slider or text field owns
         // focus. Cursor events only update overlay visibility, never layout.
         // Scripted gestures target the native Slint window even while it is
@@ -1372,6 +1374,8 @@ fn run() -> anyhow::Result<()> {
                 return EventResult::PreventDefault;
             }
             match event {
+                winit::event::WindowEvent::Moved(_) => exposure.moved(window),
+                winit::event::WindowEvent::RedrawRequested => presentation::native_damage(window),
                 winit::event::WindowEvent::ModifiersChanged(event) => {
                     modifiers = event.state();
                 }

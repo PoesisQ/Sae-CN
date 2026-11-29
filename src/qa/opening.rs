@@ -3,6 +3,7 @@ use super::*;
 use crate::file_drop::FileDrop;
 use anyhow::{Result, ensure};
 use winit::event::WindowEvent;
+mod surface;
 
 const BOOK: &str = "tests/fixtures/core.pdf";
 const OTHER: &str = "tests/fixtures/slides.pdf";
@@ -27,6 +28,11 @@ pub(crate) fn opening_motion_policy() -> Option<bool> {
         return Some(std::env::var("SAE_READER_QA_OPEN_CASE").as_deref() != Ok("reduced"));
     }
     None
+}
+
+pub(crate) fn opening_moves_only() -> bool {
+    opening_motion_policy().is_some()
+        && std::env::var("SAE_READER_QA_OPEN_CASE").as_deref() == Ok("txt-moving")
 }
 
 fn click_picker(ui: &ReaderWindow, result: Option<PathBuf>) -> Result<()> {
@@ -72,12 +78,16 @@ pub(super) struct Probe {
     mix_frames: Vec<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
     replaced: bool,
     settled_counts: (i32, i32),
+    surface: Option<surface::Probe>,
 }
 
 impl Probe {
     pub(super) fn new() -> Self {
+        let case = std::env::var("SAE_READER_QA_OPEN_CASE").unwrap_or_else(|_| "picker".into());
+        let surface = matches!(case.as_str(), "txt-edge" | "txt-moving")
+            .then(|| surface::Probe::new(case == "txt-moving"));
         Self {
-            case: std::env::var("SAE_READER_QA_OPEN_CASE").unwrap_or_else(|_| "picker".into()),
+            case,
             stage: Stage::Start,
             started: Instant::now(),
             since: Instant::now(),
@@ -85,6 +95,7 @@ impl Probe {
             mix_frames: Vec::new(),
             replaced: false,
             settled_counts: (0, 0),
+            surface,
         }
     }
 
@@ -101,6 +112,9 @@ impl Probe {
         screens: Option<&Path>,
         run: &mut Run,
     ) -> Result<bool> {
+        if let Some(surface) = &mut self.surface {
+            return surface.tick(ui, run);
+        }
         ensure!(
             self.started.elapsed() < Duration::from_secs(20),
             "Opening probe timed out at {:?}",

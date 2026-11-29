@@ -2,7 +2,7 @@
 //! Reports contain timings and counters, never book paths, titles or text.
 use super::*;
 mod opening;
-pub(crate) use opening::{choose_file, opening_motion_policy};
+pub(crate) use opening::{choose_file, opening_motion_policy, opening_moves_only};
 mod page_input;
 mod zoom_presets;
 use serde_json::{Value, json};
