@@ -985,6 +985,7 @@ export component ReaderWindow inherits Window {
     out property <bool> top-visible: root.mode-dragging || !root.has-document || root.show-toolbar || root.top-hover || root.show-search || root.show-contents || root.show-settings;
     out property <bool> bottom-visible: root.has-document && (root.page-entry-active || root.zoom-lift > 0.001 || ((root.show-progress || !root.reflowable) && (root.show-toolbar || root.bottom-hover || root.controls-busy || root.zoom-pinned)));
     out property <bool> reading-keys: root.has-document && !root.show-search && !root.show-contents && !root.show-settings && !root.page-entry-active;
+    out property <bool> fullscreen-letter-enabled: !root.show-search && !root.show-settings && !root.page-entry-active;
     in-out property <bool> show-progress: true;
     in-out property <bool> justified: false;
     in-out property <float> font-size-pt: 18;
@@ -1260,7 +1261,7 @@ export component ReaderWindow inherits Window {
                 if root.has-document: QuietButton { icon: @image-url("../assets/icons/search.svg"); label: "全文查找"; selected: root.show-search; clicked => { if root.show-search { root.dismiss-panels(); } else { root.focus-search(); } } }
                 Rectangle { width: root.mode-span; horizontal-stretch: 0; }
                 QuietButton { icon: @image-url("../assets/icons/settings.svg"); label: "阅读设置"; selected: root.show-settings; clicked => { root.show-settings = !root.show-settings; root.show-contents = false; root.show-search = false; root.focus-reading(); } }
-                QuietButton { icon: @image-url("../assets/icons/fullscreen.svg"); label: root.is-fullscreen ? "退出全屏" : "全屏"; selected: root.is-fullscreen; clicked => { root.fullscreen(); } }
+                QuietButton { icon: @image-url("../assets/icons/fullscreen.svg"); label: root.is-fullscreen ? "退出全屏 (F)" : "全屏 (F)"; selected: root.is-fullscreen; clicked => { root.fullscreen(); } }
             }
         }
         if root.has-document && root.top-visible: ModeDrum {

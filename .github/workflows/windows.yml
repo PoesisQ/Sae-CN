@@ -55,6 +55,10 @@ jobs:
         shell: pwsh
         run: |
           $exe = 'target/x86_64-pc-windows-msvc/release/sae-reader.exe'
+          python scripts/check-fullscreen.py --exe $exe --output artifacts/ci/fullscreen
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/check-markdown-links.py --exe $exe --output artifacts/ci/markdown-links
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/qa-windows.py --exe $exe --no-activate --fixture tests/fixtures/core.pdf --scenario navigation --output artifacts/ci/navigation
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $layouts = [ordered]@{ single = @(); double = @('--spread'); multi = @('--multi') }

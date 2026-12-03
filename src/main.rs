@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use sae_reader::{
+    document::BOOK_EXTENSIONS,
+    links::{DOCUMENT_LINK, relative_document, web_url},
     paging::WheelPager,
     reading::{Mailbox, Navigation, Request, Worker},
     rendering::{Bounds, Frame},
@@ -10,12 +12,13 @@ use sae_reader::{
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 slint::include_modules!();
+mod browser;
 mod file_drop;
 mod glass;
 mod home;
@@ -25,7 +28,7 @@ mod qa;
 
 struct State {
     request: Option<Request>,
-    pending_open: Option<PathBuf>,
+    pending_open: Option<OpenTarget>,
     generation: u64,
     completed_generation: u64,
     frame: Option<Arc<Frame>>,
@@ -48,6 +51,12 @@ struct State {
     #[cfg(feature = "qa")]
     metrics: qa::Metrics,
 }
+
+struct OpenTarget {
+    path: PathBuf,
+    heading: Option<String>,
+}
+
 fn marks(boxes: Vec<Bounds>) -> ModelRc<Mark> {
     if boxes.is_empty() {
         return ModelRc::default();
@@ -100,16 +109,36 @@ fn follow(
     state: &Arc<Mutex<State>>,
     mailbox: &Arc<Mailbox>,
 ) {
-    if uri.starts_with("https://") || uri.starts_with("http://") {
-        let answer = rfd::MessageDialog::new()
-            .set_title("在系统浏览器打开外部链接？")
-            .set_description(&uri)
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show();
-        if answer == rfd::MessageDialogResult::Yes {
-            let _ = std::process::Command::new("rundll32.exe")
-                .args(["url.dll,FileProtocolHandler", &uri])
-                .spawn();
+    if let Some(url) = web_url(&uri) {
+        if !browser::confirm_and_open(ui.window(), url.as_str()) {
+            ui.set_status("Windows 无法打开此链接，请检查默认浏览器。".into());
+        }
+        return;
+    }
+    if let Some(relative) = uri.strip_prefix(DOCUMENT_LINK) {
+        let target = (|| {
+            let (relative, heading) = relative_document(relative)?;
+            let s = state.lock().unwrap();
+            let source = &s.request.as_ref()?.path;
+            if !source
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+            {
+                return None;
+            }
+            let path = source
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join(relative.as_ref());
+            Some(OpenTarget {
+                path,
+                heading: heading.map(|h| h.into_owned()),
+            })
+        })();
+        if let Some(target) = target.filter(|target| target.path.is_file()) {
+            open_target(target, ui, state, mailbox);
+        } else {
+            ui.set_status("找不到链接指向的文件。".into());
         }
         return;
     }
@@ -365,7 +394,10 @@ fn run() -> anyhow::Result<()> {
     }
     let state = Arc::new(Mutex::new(State {
         request: None,
-        pending_open: startup_path.as_ref().map(PathBuf::from),
+        pending_open: startup_path.as_ref().map(|path| OpenTarget {
+            path: path.into(),
+            heading: None,
+        }),
         generation: 0,
         completed_generation: 0,
         frame: None,
@@ -523,7 +555,14 @@ fn run() -> anyhow::Result<()> {
                     );
                     ui.set_encoding_label(update.encoding.unwrap_or_default().into());
                     ui.set_search_status(update.search_status.into());
-                    ui.set_status("".into());
+                    ui.set_status(
+                        if update.heading_missing {
+                            "找不到链接指向的标题。"
+                        } else {
+                            ""
+                        }
+                        .into(),
+                    );
                     ui.set_notice(update.notice.into());
                     if s.contents
                         .as_ref()
@@ -902,7 +941,7 @@ fn run() -> anyhow::Result<()> {
             }
             let select = || {
                 rfd::FileDialog::new()
-                    .add_filter("电子书与文档", file_drop::BOOK_EXTENSIONS)
+                    .add_filter("电子书与文档", BOOK_EXTENSIONS)
                     .pick_file()
             };
             #[cfg(feature = "qa")]
@@ -1425,7 +1464,7 @@ fn run() -> anyhow::Result<()> {
                 winit::event::WindowEvent::KeyboardInput { event, .. }
                     if event.state == winit::event::ElementState::Pressed =>
                 {
-                    use winit::keyboard::{Key, NamedKey};
+                    use winit::{keyboard::{Key, NamedKey}, platform::modifier_supplement::KeyEventExtModifierSupplement};
                     if !modifiers.control_key()
                         && !modifiers.alt_key()
                         && !modifiers.super_key()
@@ -1443,6 +1482,16 @@ fn run() -> anyhow::Result<()> {
                     }
                     if event.repeat {
                         return EventResult::Propagate;
+                    }
+                    if !modifiers.control_key()
+                        && !modifiers.alt_key()
+                        && !modifiers.super_key()
+                        && !modifiers.shift_key()
+                        && ui.get_fullscreen_letter_enabled()
+                        && matches!(event.key_without_modifiers(), Key::Character(key) if key.eq_ignore_ascii_case("f"))
+                    {
+                        ui.invoke_fullscreen();
+                        return EventResult::PreventDefault;
                     }
                     if modifiers.control_key() {
                         use winit::keyboard::{KeyCode, PhysicalKey};
@@ -1572,14 +1621,31 @@ fn open_pending(ui: &ReaderWindow, state: &Arc<Mutex<State>>, mailbox: &Arc<Mail
     // The next size notification will service the latest path. A minimized
     // window should not start an interim layout of the superseded book.
     if ui.get_viewport_width() >= 160.0 && ui.get_viewport_height() >= 160.0 {
-        let path = state_guard.pending_open.take().unwrap();
+        let target = state_guard.pending_open.take().unwrap();
         drop(state_guard);
-        open(path, ui, state, mailbox);
+        open_target(target, ui, state, mailbox);
     }
     true
 }
 
 fn open(path: PathBuf, ui: &ReaderWindow, state: &Arc<Mutex<State>>, mailbox: &Arc<Mailbox>) {
+    open_target(
+        OpenTarget {
+            path,
+            heading: None,
+        },
+        ui,
+        state,
+        mailbox,
+    );
+}
+
+fn open_target(
+    target: OpenTarget,
+    ui: &ReaderWindow,
+    state: &Arc<Mutex<State>>,
+    mailbox: &Arc<Mailbox>,
+) {
     ui.set_opening_document(true);
     if ui.get_home_session() {
         if ui.get_has_document() {
@@ -1593,9 +1659,10 @@ fn open(path: PathBuf, ui: &ReaderWindow, state: &Arc<Mutex<State>>, mailbox: &A
     // Winit supplies the initial client geometry after show(). Do not lay out a
     // fake 160px page and then jump to a second pagination on the first frame.
     if ui.get_viewport_width() < 160.0 || ui.get_viewport_height() < 160.0 {
-        state.lock().unwrap().pending_open = Some(path);
+        state.lock().unwrap().pending_open = Some(target);
         return;
     }
+    let OpenTarget { path, heading } = target;
     state.lock().unwrap().pending_open = None;
     let _ = save(state);
     ui.set_notice("".into());
@@ -1643,8 +1710,9 @@ fn open(path: PathBuf, ui: &ReaderWindow, state: &Arc<Mutex<State>>, mailbox: &A
         height: 0.0,
         dpi: 1.0,
         page: 0,
-        navigation: anchor
-            .map(Navigation::Anchor)
+        navigation: heading
+            .map(Navigation::MarkdownHeading)
+            .or_else(|| anchor.map(Navigation::Anchor))
             .unwrap_or(Navigation::Page(0)),
         query: String::new(),
         pdf_zoom: 1.0,

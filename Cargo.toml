@@ -1,6 +1,6 @@
 [package]
 name = "sae-reader"
-version = "0.6.5-preview.5"
+version = "0.6.5-preview.6"
 edition = "2024"
 rust-version = "1.92"
 publish = false
@@ -24,6 +24,7 @@ roxmltree = "0.20"
 encoding_rs = "0.8"
 chardetng = "0.1"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+url = "2.5"
 blake3 = "1.8"
 font-kit = "0.14"
 slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "accessibility", "unstable-winit-030"], optional = true }

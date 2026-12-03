@@ -6,6 +6,16 @@ use std::{
     sync::Arc,
 };
 
+pub const BOOK_EXTENSIONS: &[&str] = &["epub", "pdf", "txt", "md", "azw3", "mobi", "fb2"];
+
+pub fn supports_path(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        BOOK_EXTENSIONS
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}
+
 pub struct Book {
     pub engine: Document,
     pub path: PathBuf,

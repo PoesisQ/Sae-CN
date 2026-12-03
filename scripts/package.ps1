@@ -1,5 +1,5 @@
 param(
-    [string]$Name='SaeReader-0.6.5-preview.5',
+    [string]$Name='SaeReader-0.6.5-preview.6',
     [string]$ReuseRegistryFrom
 )
 $ErrorActionPreference='Stop'

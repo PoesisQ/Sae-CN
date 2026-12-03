@@ -1,6 +1,7 @@
 //! Real native regression for on-demand adapters, whole-book search and PDF tiles.
 use sae_reader::{
     document::Book,
+    links::{DOCUMENT_LINK, relative_document},
     reading::{Navigation, Request, Worker},
     settings::Typography,
 };
@@ -19,6 +20,64 @@ fn request(file: &str) -> Request {
         spread: false,
         view: Default::default(),
     }
+}
+
+#[test]
+fn markdown_native_links_keep_web_destinations_and_resolve_headings_and_local_paths() {
+    let (tx, rx) = mpsc::channel();
+    let worker = Worker::start(move |g, r| {
+        let _ = tx.send((g, r));
+    });
+    let get = |r| {
+        let target = worker.mailbox.submit(r);
+        loop {
+            let (g, update) = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+            if g == target {
+                break update.unwrap();
+            }
+        }
+    };
+    let mut r = request("tests/fixtures/markdown-links.md");
+    r.height = 480.0;
+    let source = get(r.clone());
+    let uris: Vec<_> = source
+        .frame
+        .links
+        .iter()
+        .map(|link| link.uri.as_str())
+        .collect();
+    assert!(
+        uris.contains(&"https://example.org/a?one=1&two=2"),
+        "{uris:?}"
+    );
+    let internal: Vec<_> = uris
+        .iter()
+        .filter(|uri| uri.starts_with("c1.xhtml#heading-"))
+        .collect();
+    assert_eq!(internal.len(), 2, "{uris:?}");
+    assert_ne!(internal[0], internal[1]);
+    for uri in internal {
+        r.navigation = Navigation::Link((*uri).to_string());
+        assert!(get(r.clone()).frame.page > 0, "{uri}");
+    }
+    let local = uris
+        .iter()
+        .find_map(|uri| uri.strip_prefix(DOCUMENT_LINK))
+        .unwrap();
+    let (file, fragment) = relative_document(local).unwrap();
+    assert_eq!(file, "./markdown-link target.md");
+    let fragment = fragment.unwrap();
+    assert_eq!(fragment, "补充内容");
+    r.path = r.path.parent().unwrap().join(file.as_ref());
+    r.navigation = Navigation::MarkdownHeading(fragment.into_owned());
+    let linked = get(r.clone());
+    assert!(linked.frame.page > 0 && !linked.heading_missing);
+    r.navigation = Navigation::MarkdownHeading("unknown-section".into());
+    let missing = get(r);
+    assert_eq!(missing.frame.page, 0);
+    assert!(missing.heading_missing);
+    assert!(source.notice.contains("1 处链接无法打开"));
+    assert_eq!(uris.len(), 4, "{uris:?}");
 }
 
 #[test]

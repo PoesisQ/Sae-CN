@@ -1,6 +1,7 @@
 //! One replaceable request slot: at most one executing and one pending request.
 use crate::{
     document::{Book, ContentsItem},
+    links::heading_id,
     rendering::{Bounds, Cache, Frame, RenderView},
     settings::Typography,
     zoom::{CellFit, Presets, Stop},
@@ -20,6 +21,7 @@ pub enum Navigation {
     Keep,
     Page(i32),
     Link(String),
+    MarkdownHeading(String),
     Anchor(u64),
     Search(i32),
 }
@@ -84,6 +86,7 @@ pub struct Update {
     pub cache_hit: u64,
     pub cache_miss: u64,
     pub notice: String,
+    pub heading_missing: bool,
     pub elapsed_ms: f64,
     pub search_status: String,
     pub search_hit: Option<(i32, usize)>,
@@ -241,6 +244,7 @@ impl Worker {
                         if !inbox.current(g) {
                             anyhow::bail!("superseded");
                         }
+                        let mut heading_missing = false;
                         actual_page = match &request.navigation {
                             Navigation::Page(p) => *p,
                             Navigation::Link(uri) => b
@@ -248,6 +252,12 @@ impl Worker {
                                 .resolve_link(uri)?
                                 .map(|d| d.loc.page_number as i32)
                                 .unwrap_or(actual_page),
+                            Navigation::MarkdownHeading(heading) => {
+                                let uri = format!("c1.xhtml#{}", heading_id(heading));
+                                let destination = b.engine.resolve_link(&uri)?;
+                                heading_missing = destination.is_none();
+                                destination.map_or(0, |d| d.loc.page_number as i32)
+                            }
                             Navigation::Anchor(anchor) => {
                                 b.engine.resolve_anchor(*anchor)?.unwrap_or(actual_page)
                             }
@@ -500,6 +510,7 @@ impl Worker {
                             cache_hit: cache.hits,
                             cache_miss: cache.misses,
                             notice: b.notice.clone(),
+                            heading_missing,
                             elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
                             search_status,
                             search_hit,

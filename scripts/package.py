@@ -16,8 +16,8 @@ from urllib.parse import quote
 
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
-parser.add_argument('--exe',type=Path,default=root/'artifacts/production/SaeReader-0.6.5-preview.5/SaeReader.exe')
-parser.add_argument('--name',default='SaeReader-0.6.5-preview.5')
+parser.add_argument('--exe',type=Path,default=root/'artifacts/production/SaeReader-0.6.5-preview.6/SaeReader.exe')
+parser.add_argument('--name',default='SaeReader-0.6.5-preview.6')
 parser.add_argument('--reuse-registry-from',type=Path,help='Reuse registry source from a checksum-verified prior source ZIP with identical Cargo.lock')
 args=parser.parse_args()
 if not re.fullmatch(r'[A-Za-z0-9._-]+',args.name):raise ValueError('Invalid package name')
@@ -112,7 +112,7 @@ readme='''Sae Reader · Windows x64 预览版
 直接启动后可将书拖入窗口，也可点「选择书籍」。等书页就绪，全屏各处的颗粒随机散去，露出正文。左右键可切换封面。双击文件、阅读中换书和关闭动画时直接显示书页。一次拖入多个文件时，打开第一本支持的书。
 点击阅读区域左边上一页、右边下一页；滚轮整页切换（PDF 放大后平移）。鼠标靠近上沿展开工具条，选择单页/双页。
 Ctrl+O 打开，左右方向键 / PageUp / PageDown 翻页，Ctrl+F 全文查找，Ctrl+C 复制。
-F10 固定或自动收起工具栏。系统最大化或 F11 进入全屏，Esc 收起浮层或退出全屏。
+F10 固定或自动收起工具栏。F 或 F11 切换全屏，系统最大化也可进入全屏。Esc 收起浮层或退出全屏。
 鼠标靠近下沿显示进度，拖动时显示目标页，松手跳转。点击页码或按 Ctrl+G 输入页码。
 靠近 PDF 底部倍率，圆盘与底板一起展开。向右或向上直拖、顺时针沿盘缘旋转均可放大，反向缩小。径向刻线支持点按，拖动时可越过刻线。
 拖动后面板保留，可再次拖动。点击正文或按 Esc 收起。
@@ -131,6 +131,7 @@ PDF 可单页/双页缩放、适页/适宽和平移，原色/随主题着色/反
 部分 Ruby/MathML 使用原生矢量兼容，保留矢量文字选择；竖排和复杂固定版式仍有限制。详见 docs/。
 公式写法见 docs/markdown-math.md。
 Markdown 支持 $...$、$$...$$ 和 math 围栏块中的常见 LaTeX；代码保持原文，复杂公式保留源码。
+Markdown 的网页链接经确认后由默认浏览器打开，也支持跳转标题和打开相对路径中的文档。
 PDF 顶栏的磨砂玻璃拨轮切换单页、双页和多页。多页可自动排版，也可在设置中固定为 3×1、4×1、2×2、3×2 或 4×2。顶栏轻拖可回弹，越过挡点后松手切换。点击正文收起侧栏。底部拨盘可直拖或沿盘缘转动。
 
 Windows 10/11 x64。当前主机已实测；尚未做无开发环境的干净虚拟机验收。

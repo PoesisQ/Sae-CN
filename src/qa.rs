@@ -278,6 +278,39 @@ pub fn start(
             }
             // The Win32 input regression driver posts actual window messages.
             // Sampling/PNG capture are opt-in and compiled only in the QA build.
+            if scenario == "markdown-links" && run.ready.is_some() {
+                let request = report.with_extension("probe");
+                if let Ok(command) = fs::read_to_string(&request) {
+                    let _ = fs::remove_file(request);
+                    match command.as_str() {
+                        "size" => ui.window().set_size(slint::LogicalSize::new(960., 520.)),
+                        "search" => ui.invoke_focus_search(),
+                        "dismiss" => ui.invoke_dismiss_panels(),
+                        _ => {}
+                    }
+                    let s = state.lock().unwrap();
+                    let mut points = Vec::new();
+                    if ready && let Some(frame) = &s.frame {
+                        let x = (ui.get_viewport_width() - frame.display_width) / 2.;
+                        let y = ((ui.get_viewport_height() - frame.display_height) / 2.).max(0.);
+                        let dpi = ui.window().scale_factor();
+                        for link in &frame.links {
+                            let kind = if link.uri.starts_with("https://") { "web" }
+                                else if link.uri.starts_with(DOCUMENT_LINK) { "local" }
+                                else { "heading" };
+                            points.push(json!({"kind":kind,"xy":[(x + link.bounds.x + link.bounds.w / 2.) * dpi,
+                                (y + link.bounds.y + link.bounds.h / 2.) * dpi]}));
+                        }
+                    }
+                    let sample = json!({"seq":command,"ready":ready,"links":points,
+                        "height":ui.get_viewport_height(),"page":s.frame.as_ref().map(|f|f.page),
+                        "back":ui.get_can_go_back(),"search":ui.get_show_search(),
+                        "search_submitted":s.request.as_ref().is_some_and(|r|r.query=="f"),
+                        "fullscreen":ui.get_is_fullscreen()});
+                    let _ = fs::write(report.with_extension("sample"), sample.to_string());
+                }
+                return;
+            }
             if scenario == "wheel-input" && run.ready.is_some() {
                 let request = report.with_extension("probe");
                 if let Ok(command) = fs::read_to_string(&request) {

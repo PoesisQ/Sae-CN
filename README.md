@@ -7,15 +7,15 @@
 <p align="center">Windows 原生电子书阅读器。</p>
 
 <p align="center">
-  <a href="https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.5/SaeReader-0.6.5-preview.5-windows-x64.zip">下载 Windows x64 版</a> ·
-  <a href="https://github.com/PoesisQ/Sae-CN/releases/tag/v0.6.5-preview.5">更新说明与源码</a> ·
+  <a href="https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.6/SaeReader-0.6.5-preview.6-windows-x64.zip">下载 Windows x64 版</a> ·
+  <a href="https://github.com/PoesisQ/Sae-CN/releases/tag/v0.6.5-preview.6">更新说明与源码</a> ·
   <a href="LICENSE">AGPL-3.0-or-later</a>
 </p>
 
 Sae Reader 支持暖纸、白纸与夜读主题。阅读时文档占满窗口，工具栏、目录和设置随用随开。
 可重排文档的排版独立可调，PDF 保留原页版式，并提供单页、双页和多页。
 
-当前为 **v0.6.5-preview.5 预览版**，支持 **EPUB / PDF / TXT / Markdown / AZW3 / MOBI / FB2**，不含 DRM。
+当前为 **v0.6.5-preview.6 预览版**，支持 **EPUB / PDF / TXT / Markdown / AZW3 / MOBI / FB2**，不含 DRM。
 
 ![蓝白色带与 Plasma 封面上的 Sae 字标](docs/evidence/iteration-0.6.5-p5/covers.webp)
 
@@ -23,14 +23,14 @@ Sae Reader 支持暖纸、白纸与夜读主题。阅读时文档占满窗口，
 
 ## 下载与使用
 
-1. 下载 [Windows x64 压缩包](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.5/SaeReader-0.6.5-preview.5-windows-x64.zip)。
+1. 下载 [Windows x64 压缩包](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.6/SaeReader-0.6.5-preview.6-windows-x64.zip)。
 2. 完整解压，双击 `SaeReader.exe`。从资源管理器拖一本书进来，也可以点击「选择书籍」。
 3. 靠近窗口上沿展开工具栏。拨动顶栏的圆弧切换视图，也可以直接点挡位名称。点击阅读区域左侧上一页、右侧下一页。
 
 适用于 Windows 10 / 11 x64，无需安装开发工具。若系统提示缺少 `VCRUNTIME140.dll`
 或 `VCRUNTIME140_1.dll`，请安装 [Microsoft 官方 Visual C++ v14 x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
 
-[Release 页面](https://github.com/PoesisQ/Sae-CN/releases/tag/v0.6.5-preview.5) 同时提供独立 EXE、
+[Release 页面](https://github.com/PoesisQ/Sae-CN/releases/tag/v0.6.5-preview.6) 同时提供独立 EXE、
 完整依赖源码、许可证和 SHA256 校验文件。Windows 压缩包内附使用说明与许可。
 
 作为默认阅读器使用时，可用完整包里的 `Install.ps1` 更新固定目录中的程序。
@@ -49,13 +49,13 @@ Windows 会记住程序路径；每次换到不同的版本目录可能仍会启
 - **阅读工具**：目录和书内链接支持跳转。跳转后顶栏会出现「回到跳转前」，点它可回到刚才读到的地方。也可选字复制、跨章节查找和定位。
 - **PDF 多页**　顶栏露出磨砂玻璃拨轮的下段圆弧。挡位之间的刻度都指向圆心，拨动时经过固定指针。悬停时挡位字随轮面一起放大。松手时吸附到挡位，短距离试拨会回弹。鼠标滚轮连续拨两格也能换挡。可在「阅读设置 → 多页布局」中选自动、3×1、4×1、2×2、3×2 或 4×2，方向键按整组翻页。
 - **收起侧栏**：点击文档或页边空白即可关闭目录、排版或查找面板；这一次点击只收起面板。
-- **PDF 缩放**　靠近底部倍率，圆盘和底板一起展开。向右或向上直拖放大，反向缩小。沿盘缘顺时针放大、逆时针缩小。直拖到屏幕边缘并按住，可一直调到最低或最高倍率。松手后倍率留在盘心，可接着拖。下弧的刻线可以点按，分别对应整页（100%）、适宽、铺满。当前页面上会产生相同缩放结果的挡位共用一条刻线。
+- **PDF 缩放**　靠近底部倍率，圆盘和底板一起展开，书页随拖动实时缩放。向右或向上直拖放大，反向缩小。沿盘缘顺时针放大、逆时针缩小。直拖到屏幕边缘并按住，可一直调到最低或最高倍率。松手后倍率留在盘心，可接着拖。下弧的刻线可以点按，分别对应整页（100%）、适宽、铺满。当前页面上会产生相同缩放结果的挡位共用一条刻线。
 - **跳页**：拖细进度线能先看到目标页码，松手才跳转。点击页码或按 `Ctrl+G`，在原位置输入页数后回车。多页模式显示包含目标页的整组。
 - **Kindle 与 FB2**：无 DRM 的 AZW3/KF8、MOBI 以及 FictionBook；保留文字、目录、图片、样式与链接，按需解析，共用原生渲染与搜索。
-- **文本与 Markdown**：自动识别编码，可手动切换；保留 TXT 空行与缩进，Markdown 支持标题、列表、引用、代码、表格、本地图片与链接。图片未载入等情况可在阅读设置的「文档信息」查看。
+- **文本与 Markdown**　自动识别编码，可手动切换。保留 TXT 空行与缩进，Markdown 支持标题、列表、引用、代码、表格和本地图片。点击链接可跳到页内标题、打开相对路径中的文档，或经确认在默认浏览器打开网页。图片未载入等情况可在阅读设置的「文档信息」查看。
 - **Markdown 公式**：支持 `$...$`、`$$...$$` 和 `math` 块中的常见 LaTeX；分式、根式、上下标、矩阵和对齐公式由原生引擎绘制，保留文字坐标。普通代码保持原义，复杂命令保留源码。[语法与范围](docs/markdown-math.md) · [实测记录](docs/iteration-0.4.1.md)。
 - **记住位置**：正常关闭或切书时保存排版、阅读模式及每本书的阅读位置及手动文本编码。
-- **沉浸阅读**：点击系统最大化按钮、双击标题栏或按 `F11`，都会进入隐藏标题栏和任务栏的全屏。鼠标靠近边缘时显示工具栏；目录与设置覆盖在正文之上。
+- **沉浸阅读**　按 `F` 或 `F11` 切换全屏。点击系统最大化按钮或双击标题栏也可进入全屏。鼠标靠近边缘时显示工具栏，目录与设置覆盖在正文之上。
 
 [上下拨轮的原生窗口实拍](docs/evidence/iteration-0.6.5-p5/wheels.webp) · [顶栏和侧栏的磨砂层次](docs/evidence/iteration-0.6.5/glass.png) · [竖版 PDF 八页实图](docs/evidence/iteration-0.6.0/portrait.png)
 
@@ -75,7 +75,8 @@ Windows 会记住程序路径；每次换到不同的版本目录可能仍会启
 | PDF 缩放 | 底部旋钮、Ctrl+滚轮 |
 | 恢复 PDF 适页 / 默认字号 | `Ctrl+0` |
 | 固定 / 自动收起工具栏 | `F10` |
-| 全屏 / 退出全屏 | `F11` / `Esc` |
+| 切换全屏 | `F` 或 `F11` |
+| 关闭浮层 / 退出全屏 | `Esc` |
 
 ## 数据与便携模式
 
@@ -108,4 +109,4 @@ Windows 会记住程序路径；每次换到不同的版本目录可能仍会启
 应用代码采用 [AGPL-3.0-or-later](LICENSE)，依赖保留各自许可。
 每个二进制 Release 同时提供对应源码及许可文件。
 
-图标：[PNG 原稿](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.5/SaeReader-icon.png) · [Windows ICO](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.5/SaeReader.ico)。
+图标 [PNG 原稿](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.6/SaeReader-icon.png) · [Windows ICO](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.6/SaeReader.ico)。

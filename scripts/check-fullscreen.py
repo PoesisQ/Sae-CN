@@ -1,4 +1,4 @@
-"""Trace the client area of a reader process we start, through two fullscreen round trips."""
+"""Trace the native client through maximize, F11 and F fullscreen round trips."""
 import argparse
 import ctypes as ct
 from ctypes import wintypes as wt
@@ -69,10 +69,12 @@ def trace(action):
         time.sleep(0 if time.perf_counter() - start < 0.12 else 0.004)
     return sizes
 
-def f11():
-    scan = user.MapVirtualKeyW(0x7A, 0) << 16
-    user.PostMessageW(hwnd, 0x0100, 0x7A, scan | 1)
-    user.PostMessageW(hwnd, 0x0101, 0x7A, scan | 0xC0000001)
+def key(code, repeat=False):
+    scan = user.MapVirtualKeyW(code, 0) << 16
+    user.PostMessageW(hwnd, 0x0100, code, scan | 1)
+    if repeat:
+        user.PostMessageW(hwnd, 0x0100, code, scan | 0x40000001)
+    user.PostMessageW(hwnd, 0x0101, code, scan | 0xC0000001)
 
 try:
     until = time.perf_counter() + 8
@@ -88,8 +90,12 @@ try:
     full = [monitor.monitor.right - monitor.monitor.left, monitor.monitor.bottom - monitor.monitor.top]
     initial = viewport()
     rounds = {}
-    for name, enter in [('maximize', lambda: user.PostMessageW(hwnd, 0x0112, 0xF030, 0)), ('F11', f11)]:
-        entering, leaving = trace(enter), trace(f11)
+    for name, enter, leave in [
+        ('maximize', lambda: user.PostMessageW(hwnd, 0x0112, 0xF030, 0), lambda: key(0x7A)),
+        ('F11', lambda: key(0x7A), lambda: key(0x7A)),
+        ('F', lambda: key(0x46, repeat=True), lambda: key(0x46)),
+    ]:
+        entering, leaving = trace(enter), trace(leave)
         # A restored-window flash is a second ordinary-sized client area AFTER
         # the first near-full-size event. Exclude the expected decoration change.
         was_large = False

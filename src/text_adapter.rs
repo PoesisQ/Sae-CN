@@ -1,8 +1,11 @@
 //! On-demand text/Markdown adapters. Original files are never rewritten.
 //! A short-lived EPUB uses the same native layout, links and selection engine.
+use crate::links::{
+    DOCUMENT_LINK, heading_id, heading_slug, percent_decode, relative_document, web_url,
+};
 use anyhow::{Context, Result, bail, ensure};
 use encoding_rs::{CoderResult, Encoding};
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
 use std::{
     collections::HashMap,
     fs::{self, File, OpenOptions},
@@ -49,27 +52,89 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
-fn url_path(value: &str) -> Option<String> {
-    let bytes = value.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let pair = bytes.get(i + 1..i + 3)?;
-            let n = |c: u8| match c {
-                b'0'..=b'9' => Some(c - b'0'),
-                b'a'..=b'f' => Some(c - b'a' + 10),
-                b'A'..=b'F' => Some(c - b'A' + 10),
-                _ => None,
-            };
-            decoded.push(n(pair[0])? * 16 + n(pair[1])?);
-            i += 3;
-        } else {
-            decoded.push(bytes[i]);
-            i += 1;
+fn markdown_headings(
+    text: &str,
+    options: Options,
+    nav: &mut String,
+) -> (Vec<String>, HashMap<String, String>) {
+    let mut ids = Vec::new();
+    let mut anchors = HashMap::<String, String>::new();
+    let mut aliases = Vec::new();
+    let mut suffixes = HashMap::<String, usize>::new();
+    let mut heading = None;
+    for event in Parser::new_ext(text, options) {
+        match event {
+            Event::Start(Tag::Heading { id, .. }) => heading = Some((id, String::new())),
+            Event::Text(t) | Event::Code(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
+                if let Some((_, title)) = &mut heading {
+                    title.push_str(&t);
+                }
+            }
+            Event::SoftBreak | Event::HardBreak => {
+                if let Some((_, title)) = &mut heading {
+                    title.push(' ');
+                }
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                let (explicit, title) = heading.take().unwrap();
+                let slug = heading_slug(&title);
+                let base = explicit.as_deref().unwrap_or(&slug);
+                let mut anchor = base.to_owned();
+                if anchors.contains_key(&anchor) {
+                    let suffix = suffixes.entry(anchor.clone()).or_insert(1);
+                    while anchors.contains_key(&anchor) {
+                        anchor = format!("{base}-{suffix}");
+                        *suffix += 1;
+                    }
+                }
+                let id = heading_id(&anchor);
+                anchors.insert(anchor, id.clone());
+                // Existing notes may still use the old slug with punctuation.
+                let legacy = title
+                    .to_lowercase()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join("-");
+                if legacy != base {
+                    aliases.push((legacy, id.clone()));
+                }
+                if explicit.is_some() && slug != base {
+                    aliases.push((slug, id.clone()));
+                }
+                nav.push_str(&format!(
+                    "<li><a href=\"c1.xhtml#{id}\">{}</a></li>",
+                    escape(&title)
+                ));
+                ids.push(id);
+            }
+            Event::Start(Tag::FootnoteDefinition(label)) => {
+                aliases.push((label.to_string(), label.to_string()));
+            }
+            _ => {}
         }
     }
-    String::from_utf8(decoded).ok()
+    for (alias, id) in aliases {
+        anchors.entry(alias).or_insert(id);
+    }
+    (ids, anchors)
+}
+
+fn markdown_link<'a>(target: &str, headings: &HashMap<String, String>) -> Option<CowStr<'a>> {
+    let href = if let Some(anchor) = target.strip_prefix('#') {
+        let anchor = percent_decode(anchor)?;
+        if anchor.is_empty() {
+            "#".to_owned()
+        } else {
+            format!("#{}", headings.get(anchor.as_ref())?)
+        }
+    } else if let Some(url) = web_url(target) {
+        String::from(url)
+    } else if relative_document(target).is_some() {
+        format!("{DOCUMENT_LINK}{target}")
+    } else {
+        return None;
+    };
+    Some(href.into())
 }
 fn entry(zip: &mut ZipWriter<File>, name: &str, data: &[u8]) -> Result<()> {
     zip.start_file(
@@ -190,9 +255,6 @@ pub fn convert(
             text.push_str(part);
             Ok(())
         })?;
-        let mut headings = 0;
-        let mut heading_title = None::<String>;
-        let mut heading_ids = HashMap::<String, String>::new();
         let mut resource_cache = HashMap::<String, Option<String>>::new();
         let base = path.parent().unwrap_or(Path::new(".")).canonicalize()?;
         let mut missing_images = 0;
@@ -206,41 +268,9 @@ pub fn convert(
             | Options::ENABLE_FOOTNOTES
             | Options::ENABLE_HEADING_ATTRIBUTES
             | Options::ENABLE_MATH;
-        // Allocate stable ids once, including duplicates, before resolving links.
-        for event in Parser::new_ext(&text, options) {
-            match event {
-                Event::Start(Tag::Heading { id, .. }) => {
-                    headings += 1;
-                    heading_title = Some(String::new());
-                    if let Some(id) = id {
-                        heading_ids.insert(id.to_string(), format!("heading-{headings}"));
-                    }
-                }
-                Event::Text(t) | Event::Code(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
-                    if let Some(title) = &mut heading_title {
-                        title.push_str(&t);
-                    }
-                }
-                Event::End(TagEnd::Heading(_)) => {
-                    if let Some(title) = heading_title.take() {
-                        let slug = title
-                            .to_lowercase()
-                            .split_whitespace()
-                            .collect::<Vec<_>>()
-                            .join("-");
-                        heading_ids
-                            .entry(slug)
-                            .or_insert_with(|| format!("heading-{headings}"));
-                        nav.push_str(&format!(
-                            "<li><a href=\"c1.xhtml#heading-{headings}\">{}</a></li>",
-                            escape(&title)
-                        ));
-                    }
-                }
-                _ => {}
-            }
-        }
-        headings = 0;
+        let (ids, heading_ids) = markdown_headings(&text, options, &mut nav);
+        let mut ids = ids.into_iter();
+        let mut has_link = false;
         let mut mathematics = crate::math::MarkdownMath::default();
         let mut math_block = None::<String>;
         let events = Parser::new_ext(&text, options).filter_map(|event| {
@@ -275,32 +305,24 @@ pub fn convert(
                     raw_html = true;
                     Event::Text(value)
                 }
-                Event::Start(Tag::Heading { level, .. }) => {
-                    headings += 1;
-                    Event::Start(Tag::Heading {
-                        level,
-                        id: Some(format!("heading-{headings}").into()),
-                        classes: Vec::new(),
-                        attrs: Vec::new(),
-                    })
-                }
+                Event::Start(Tag::Heading { level, .. }) => Event::Start(Tag::Heading {
+                    level,
+                    id: ids.next().map(Into::into),
+                    classes: Vec::new(),
+                    attrs: Vec::new(),
+                }),
                 Event::Start(Tag::Link {
                     link_type,
-                    mut dest_url,
+                    dest_url,
                     title,
                     id,
                 }) => {
-                    if let Some(fragment) = dest_url.strip_prefix('#') {
-                        if let Some(actual) =
-                            heading_ids.get(url_path(fragment).as_deref().unwrap_or(fragment))
-                        {
-                            dest_url = format!("#{actual}").into();
-                        }
-                    } else if !(dest_url.starts_with("https://") || dest_url.starts_with("http://"))
-                    {
+                    let href = markdown_link(&dest_url, &heading_ids);
+                    has_link = href.is_some();
+                    let Some(dest_url) = href else {
                         unavailable_links += 1;
-                        dest_url = "#blocked-link".into();
-                    }
+                        return None;
+                    };
                     Event::Start(Tag::Link {
                         link_type,
                         dest_url,
@@ -308,6 +330,7 @@ pub fn convert(
                         id,
                     })
                 }
+                Event::End(TagEnd::Link) if !has_link => return None,
                 Event::Start(Tag::Image {
                     link_type,
                     dest_url,
@@ -318,14 +341,15 @@ pub fn convert(
                         .entry(dest_url.to_string())
                         .or_insert_with(|| {
                             let safe = (|| -> Result<String> {
-                                let decoded = url_path(&dest_url).context("图片地址编码无效")?;
+                                let decoded =
+                                    percent_decode(&dest_url).context("图片地址编码无效")?;
                                 ensure!(
                                     !decoded.contains(':')
                                         && !decoded.starts_with(['/', '\\'])
                                         && !decoded.contains(['?', '#']),
                                     "外部图片"
                                 );
-                                let local = base.join(&decoded).canonicalize()?;
+                                let local = base.join(decoded.as_ref()).canonicalize()?;
                                 ensure!(local.starts_with(&base), "图片越出文档目录");
                                 let ext = local
                                     .extension()
