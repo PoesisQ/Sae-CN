@@ -372,6 +372,13 @@ fn run() -> anyhow::Result<()> {
     ui.global::<Materials>().on_face(glass::panel);
     ui.global::<Materials>().on_dock_edge(glass::dock_edge);
     ui.global::<Materials>().on_zoom_lens(glass::zoom_lens);
+    ui.on_zoom_indicator(|current, fill| {
+        Presets {
+            fill,
+            ..Presets::PAGE
+        }
+        .dial_progress(current)
+    });
     ui.on_choice_index(|model, value| {
         model
             .iter()

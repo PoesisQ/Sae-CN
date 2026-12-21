@@ -1,5 +1,5 @@
 // One printed field, one title, one open action (§2.1, §6.1, §8.4).
-// The two controls use the same printed scale and a fixed reading index.
+// The two controls share the reader's materials and compact footprints.
 import { LineEdit, ScrollView, ListView, Palette } from "std-widgets.slint";
 import { DockOutline } from "dock.slint";
 import { SmoothSurface } from "surface.slint";
@@ -692,26 +692,43 @@ component ModeDrum inherits Rectangle {
 }
 
 component DialFace inherits Rectangle {
-    in property <angle> turn;
-    in property <float> lift;
+    in property <float> progress;
     in property <image> lens;
+    property <angle> sweep: 108deg;
+    property <angle> turn: (2 * root.progress - 1) * root.sweep;
+    property <color> lit: #f5fffc;
+    property <color> unlit: ReaderTheme.dark ? #637e81 : #556d75;
     Image {
         x: -parent.width * 0.05; y: -parent.height * 0.05;
         width: parent.width * 1.10; height: parent.height * 1.10;
         source: root.lens; image-fit: fill; image-rendering: smooth;
     }
-    Path {
-        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
-        commands: "M10.4 65.7A42.6 42.6 0 1 1 89.6 65.7";
-        fill: transparent; stroke: ReaderTheme.dark ? #b7bdb2 : #697569;
-        stroke-width: 0.85px; opacity: 0.22 + root.lift*0.33;
+    for lamp[i] in 19: Rectangle {
+        property <angle> bearing: (i / 9.0 - 1) * root.sweep;
+        property <bool> active: i < round(root.progress * 19);
+        width: root.width * 0.084; height: self.width;
+        x: root.width * (0.5 + 0.413 * sin(self.bearing)) - self.width / 2;
+        y: root.height * (0.5 - 0.413 * cos(self.bearing)) - self.height / 2;
+        background: self.active ? @radial-gradient(circle, #f5fffc8c 18%, #f5fffc36 52%, transparent 100%) : transparent;
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: self.x;
+            width: root.width * 0.028; height: self.width; border-radius: self.width / 2;
+            background: parent.active ? root.lit : root.unlit;
+        }
     }
     Path {
         width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
-        MoveTo { x: 50 + sin(root.turn)*29; y: 50 - cos(root.turn)*29; }
-        LineTo { x: 50 + sin(root.turn)*45; y: 50 - cos(root.turn)*45; }
-        fill: transparent; stroke: ReaderTheme.dark ? #efb192 : #a7472e;
-        stroke-width: 1.65px + 0.75px * root.lift;
+        MoveTo { x: 50 + sin(root.turn) * 14.5; y: 50 - cos(root.turn) * 14.5; }
+        LineTo { x: 50 + sin(root.turn) * 22.5; y: 50 - cos(root.turn) * 22.5; }
+        fill: transparent; stroke: root.progress > 0 ? root.lit : root.unlit;
+        stroke-width: 0.034 * root.width;
+    }
+    // Round the index at both ends without transforming the face or the light.
+    for distance in [0.145, 0.225]: Rectangle {
+        width: root.width * 0.034; height: self.width; border-radius: self.width / 2;
+        x: root.width * (0.5 + distance * sin(root.turn)) - self.width / 2;
+        y: root.height * (0.5 - distance * cos(root.turn)) - self.height / 2;
+        background: root.progress > 0 ? root.lit : root.unlit;
     }
 }
 
@@ -1003,6 +1020,7 @@ export component ReaderWindow inherits Window {
     in property <bool> effective-spread: false;
     in property <string> search-status: "";
     in property <float> pdf-zoom: 1;
+    pure callback zoom-indicator(float, float) -> float;
     in property <bool> pdf-fit-page-frame: true;
     in property <PdfZoomPreview> pdf-zoom-preview;
     pure callback place-zoom-preview(PdfZoomPreview, PdfTile, float, float, int, float) -> PagePlacement;
@@ -1051,14 +1069,14 @@ export component ReaderWindow inherits Window {
     out property <length> knob-pop-left: root.dock-right - root.knob-pop-width;
     out property <length> knob-pop-top: root.dock-top - root.knob-pop-height;
     pure function dial-x(lift: float) -> length { return root.dock-right - 73px + 23px * lift; }
-    pure function dial-y(lift: float) -> length { return root.dock-top + 24px - 24px * lift; }
+    pure function dial-y(lift: float) -> length { return root.dock-top + 24px - 31px * lift; }
     pure function dial-radius(lift: float) -> length { return 12px + 22px * lift; }
     out property <length> knob-center-x: root.dial-x(root.zoom-lift);
     out property <length> knob-center-y: root.dial-y(root.zoom-lift);
     out property <length> knob-radius: root.dial-radius(root.zoom-lift);
     property <length> dock-rise: root.knob-pop-height * root.zoom-lift;
-    out property <length> readout-x: root.dock-right - 30px - 20px * root.zoom-lift;
-    out property <length> readout-y: root.knob-center-y;
+    out property <length> readout-x: root.knob-center-x + 43px * cos(90deg * root.zoom-lift);
+    out property <length> readout-y: root.knob-center-y + 45px * sin(90deg * root.zoom-lift);
     pure function preset-kind(slot: int) -> int { return slot == 0 ? 1 : slot == 1 ? root.pdf-presets.second : 2; }
     pure function preset-name(kind: int) -> string { return kind == 1 ? "整页" : kind == 3 ? "适宽" : "铺满"; }
     pure function preset-bearing(slot: int) -> angle {
@@ -1494,19 +1512,19 @@ export component ReaderWindow inherits Window {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             DialFace {
                 x: root.knob-center-x - root.knob-radius; y: root.knob-center-y - root.knob-radius;
-                width: root.knob-radius * 2; height: self.width; lift: root.zoom-lift;
+                width: root.knob-radius * 2; height: self.width;
                 // Sample the resting or raised footprint once. Slint moves and
                 // scales that one image through the lift, independently of the index.
                 property <float> material-pose: root.zoom-dragging ? root.captured-lift : root.show-zoom-pop ? 1 : 0;
                 lens: Materials.zoom-lens({picture:root.page-frost,w:root.viewport-width,h:root.viewport-height,dark:root.dark},
                     root.dial-x(self.material-pose)/1px,root.dial-y(self.material-pose)/1px,
                     root.dial-radius(self.material-pose)/1px,1px/1phx);
-                turn: 180deg * log(max(root.pdf-zoom,0.25),2);
+                progress: root.zoom-indicator(root.pdf-zoom,root.pdf-fill-zoom);
             }
             Text {
                 x: root.readout-x - self.width/2; y: root.readout-y - self.height/2; width: 58px; height: 24px;
                 text: root.show-zoom-pop && !root.zoom-dragging && root.preset-hover >= 0 ? root.preset-name(root.preset-hover) : round(root.pdf-zoom * 100) + "%"; horizontal-alignment: center; vertical-alignment: center;
-                font-family: "Segoe UI"; font-size: 13px + root.zoom-lift * 2px; font-weight: 600;
+                font-family: "Segoe UI"; font-size: 13px; font-weight: 600;
                 color: ReaderTheme.ink;
             }
             if root.zoom-lift > 0.08: Rectangle {

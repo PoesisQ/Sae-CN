@@ -264,6 +264,17 @@ impl Presets {
         })
     }
 
+    pub fn dial_progress(self, zoom: f32) -> f32 {
+        let limit = self.limit();
+        let zoom = zoom.clamp(MIN, limit);
+        // The pointer sits at twelve o'clock at the default magnification.
+        if zoom <= 1.0 {
+            0.5 * (zoom / MIN).ln() / (1.0 / MIN).ln()
+        } else {
+            0.5 + 0.5 * zoom.ln() / limit.ln()
+        }
+    }
+
     fn limit(self) -> f32 {
         // Very narrow pages can genuinely need more than 800% to fill the
         // cell. A grip must be able to enter and leave their named fit.

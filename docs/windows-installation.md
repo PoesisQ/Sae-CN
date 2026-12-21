@@ -3,9 +3,24 @@
 Windows 会记住默认阅读器的程序路径。同名的 `SaeReader.exe` 放在不同版本目录时，
 「打开方式」仍可能使用旧路径；新格式也可能被交给旧版。
 
-## 使用固定目录
+## 从旧版升级
 
-将完整的 Windows 发布包解压到一个固定目录，例如：
+1. 关闭旧版窗口。下载 [Windows x64 完整包](https://github.com/PoesisQ/Sae-CN/releases/download/v0.6.5-preview.7/SaeReader-0.6.5-preview.7-windows-x64.zip)，解压到一个新文件夹。GitHub 自动生成的 Source code 压缩包用于开发。
+2. 打开解压后包含 `SaeReader.exe` 和 `Install.ps1` 的文件夹，在资源管理器地址栏输入 `powershell` 并回车。运行新版包里的脚本。
+
+   ```powershell
+   .\Install.ps1
+   ```
+
+3. 从开始菜单打开 Sae Reader，再双击一本书确认默认应用。如果桌面或任务栏的快捷方式仍指向旧解压目录，从开始菜单重新创建或固定快捷方式。确认新版能正常打开书籍后再处理旧目录。
+
+默认阅读设置和位置在 `%LOCALAPPDATA%\SaeReader\state.json`，与程序目录分开。升级时请保留这个文件。
+
+**便携模式**　如果一直用 `--portable` 启动，请先备份旧程序旁的 `data/`，按下面的手动方式覆盖旧程序，保留 `data/`，继续使用 `--portable` 启动。
+
+## 手动覆盖
+
+若无法运行脚本，先关闭旧版，把解压后与 `SaeReader.exe` 同级的全部文件及子目录复制到原程序目录，选择替换同名文件。不要多套一层版本号文件夹。也可选择以下固定目录。
 
 ```text
 %LOCALAPPDATA%\Programs\Sae Reader
@@ -18,9 +33,6 @@ EPUB、PDF、AZW3 等格式分别选择一次即可。也可以在 Windows「设
 以后更新时正常关闭阅读器，用新版完整包覆盖这个目录。保留同一程序路径，
 无需把每个版本目录分别添加为默认应用。保留包内的 `LICENSE`、`licenses/` 和第三方许可文件。
 
-默认阅读设置和位置在 `%LOCALAPPDATA%\SaeReader\state.json`，与程序目录分开，
-更新程序无需删除这个目录。便携模式用户应保留程序旁的 `data/`。
-
 ## 关联修复工具
 
 [install-local.ps1](../scripts/install-local.ps1) 将完整发布包安装到上述固定目录，
@@ -31,10 +43,10 @@ EPUB、PDF、AZW3 等格式分别选择一次即可。也可以在 Windows「设
 在仓库目录的 PowerShell 中运行（把包路径替换成实际解压目录）：
 
 ```powershell
-.\scripts\install-local.ps1 -PackageDirectory '.\dist\SaeReader-0.6.5-preview.6' -OpenDefaults
+.\scripts\install-local.ps1 -PackageDirectory '.\dist\SaeReader-0.6.5-preview.7' -OpenDefaults
 ```
 
-包含 `Install.ps1` 的后续 Windows 发布包也可直接在包目录运行：
+要在安装时打开 Windows 默认应用设置，在解压后的新版包目录运行以下命令。
 
 ```powershell
 .\Install.ps1 -OpenDefaults
@@ -51,6 +63,6 @@ Windows 的注册和默认选择方式参见微软文档：[应用注册](https:
 
 ## 系统报告 4551
 
-安装器在复制文件前请 Windows 校验源 EXE 能否创建进程。校验过程不执行阅读器代码。替换后还会检查固定路径。目标位置的检查失败时自动恢复原有 EXE。本版在一台启用智能应用控制的 Windows 11 上被拦截，代码完整性日志为事件 3077，策略名为 VerifiedAndReputableDesktop。该机的现有版本仍可启动。
+安装器在复制文件前请 Windows 校验源 EXE 能否创建进程。校验过程不执行阅读器代码。替换后还会检查固定路径。目标位置的检查失败时自动恢复原有 EXE。此前有预览版在一台启用智能应用控制的 Windows 11 上被拦截，代码完整性日志为事件 3077，策略名为 VerifiedAndReputableDesktop。该机的现有版本仍可启动。
 
 智能应用控制根据文件信誉或受信任的代码签名决定是否运行。遇到 4551 时可继续使用已安装的版本，等待受信任签名的构建。发行者也可以将同一文件提交微软复核。[微软的智能应用控制开发说明](https://learn.microsoft.com/windows/apps/develop/smart-app-control/overview)

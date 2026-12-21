@@ -16,8 +16,8 @@ from urllib.parse import quote
 
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
-parser.add_argument('--exe',type=Path,default=root/'artifacts/production/SaeReader-0.6.5-preview.6/SaeReader.exe')
-parser.add_argument('--name',default='SaeReader-0.6.5-preview.6')
+parser.add_argument('--exe',type=Path,default=root/'artifacts/production/SaeReader-0.6.5-preview.7/SaeReader.exe')
+parser.add_argument('--name',default='SaeReader-0.6.5-preview.7')
 parser.add_argument('--reuse-registry-from',type=Path,help='Reuse registry source from a checksum-verified prior source ZIP with identical Cargo.lock')
 args=parser.parse_args()
 if not re.fullmatch(r'[A-Za-z0-9._-]+',args.name):raise ValueError('Invalid package name')
@@ -115,7 +115,7 @@ Ctrl+O 打开，左右方向键 / PageUp / PageDown 翻页，Ctrl+F 全文查找
 F10 固定或自动收起工具栏。F 或 F11 切换全屏，系统最大化也可进入全屏。Esc 收起浮层或退出全屏。
 鼠标靠近下沿显示进度，拖动时显示目标页，松手跳转。点击页码或按 Ctrl+G 输入页码。
 靠近 PDF 底部倍率，圆盘与底板一起展开。向右或向上直拖、顺时针沿盘缘旋转均可放大，反向缩小。径向刻线支持点按，拖动时可越过刻线。
-拖动后面板保留，可再次拖动。点击正文或按 Esc 收起。
+缩放时弧灯随倍率变化，盘下显示百分比。拖动后面板保留，可再次拖动。点击正文或按 Esc 收起。
 圆盘下弧提供整页（100%）、适宽和铺满，悬停显示名称。当前页面缩放结果相同时，挡位自动合并。图片未载入等情况可在阅读设置的「文档信息」查看。
 PDF 放大并超出窗口时，左键、中键或右键拖动都能平移，Shift+左键拖动可以选字，Shift+滚轮可以横移。
 排版面板可改字体、字号、行距、段距、缩进、宽度、四边距和主题；
@@ -123,8 +123,9 @@ PDF 可单页/双页缩放、适页/适宽和平移，原色/随主题着色/反
 
 默认数据：%LOCALAPPDATA%\\SaeReader\\state.json。
 便携数据：以 SaeReader.exe --portable 启动，写入程序目录的 data/。
-默认打开方式：可在 PowerShell 中运行 .\\Install.ps1 -OpenDefaults，安装到当前用户固定目录后在 Windows 界面确认。
-以后从新版完整包运行安装脚本，继续使用同一路径。已经打开的窗口可继续阅读，新开的窗口使用新版。
+升级时关闭旧窗口，在新版解压目录的 PowerShell 中运行 .\\Install.ps1，更新到 %LOCALAPPDATA%\\Programs\\Sae Reader。请从开始菜单重新打开。
+若无法运行脚本，可手动用完整包覆盖原程序目录。使用 --portable 时保留原 data/ 并继续加此参数。
+要选择默认格式，运行 .\\Install.ps1 -OpenDefaults 后在 Windows 中确认。仍指向旧目录的快捷方式请重新创建。
 卸载：关闭后删除程序目录；如需删除个人历史，再自行删除上述数据目录。
 
 此版支持 EPUB/PDF/TXT/MD/AZW3/MOBI/FB2，不含 DRM。Kindle 解析按需执行，转换树随即释放；FB2 使用原生引擎，缺少 ID 的目录使用临时副本补齐锚点。

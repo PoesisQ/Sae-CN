@@ -583,6 +583,7 @@ pub fn start(
                     sample["dial"] = json!({"name":name,"center":[ui.get_knob_center_x(),ui.get_knob_center_y()],
                         "readout":[ui.get_readout_x(),ui.get_readout_y()],
                         "radius":ui.get_knob_radius(),"visible":ui.get_bottom_visible(),"zoom":ui.get_pdf_zoom(),
+                        "bay_top":ui.get_knob_pop_top(),
                         "maps":maps,"faces":faces});
                 }
                 run.snapshots.push(sample);
@@ -654,6 +655,7 @@ pub fn start(
                     if step==20 && (ui.get_pdf_zoom()-0.25).abs()>0.001 {run.errors.push(format!("held monitor edge stopped at {}",ui.get_pdf_zoom()));}
                     if step==21 && !ui.get_zoom_pinned() {run.errors.push("releasing edge grip lost the axle".into());}
                     run.snapshots.push(json!({"step":step,"slots":ui.get_pages().row_count(),"stride":count,"rows":ui.get_grid_rows(),"page":page,"generation":generation,"zoom":ui.get_pdf_zoom(),"radius":ui.get_knob_radius(),
+                        "zoom_center":[ui.get_knob_center_x(),ui.get_knob_center_y()],
                         "mode_x":ui.get_mode_center_x(),"mode_y":ui.get_mode_center_y(),"mode_radius":ui.get_mode_radius()}));
                     if matches!(step,4|6|8|10|15|17|19|22) && let Some(folder)=&screenshots {
                         if let Err(e)=snapshot(&ui,&folder.join(format!("instrument-{step:02}.png"))) {run.errors.push(e.to_string());}

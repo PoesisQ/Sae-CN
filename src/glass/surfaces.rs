@@ -253,11 +253,25 @@ pub(crate) fn zoom_lens(map: FrostMap, cx: f32, cy: f32, radius: f32, density: f
     let half = 1.1 * r;
     let size = (2. * half * density.clamp(1., 1.5)).ceil() as u32;
     let step = 2. * half / size as f32;
-    let rim_width = (r * 0.08).max(1.4);
-    let (wash, rim) = if map.dark {
-        ([37., 50., 51.], [101., 131., 130.])
+    let feather = step / r;
+    let (collar, bowl, recess, hub, shade, highlight) = if map.dark {
+        (
+            ([41., 58., 63.], [81., 103., 104.]),
+            ([31., 47., 54.], [96., 121., 122.]),
+            ([37., 53., 60.], [81., 106., 109.]),
+            ([41., 60., 66.], [106., 130., 128.]),
+            [10., 23., 29.],
+            [164., 189., 186.],
+        )
     } else {
-        ([226., 236., 232.], [80., 108., 111.])
+        (
+            ([188., 204., 208.], [224., 234., 231.]),
+            ([148., 174., 183.], [236., 243., 240.]),
+            ([153., 179., 190.], [220., 233., 230.]),
+            ([164., 190., 199.], [231., 240., 235.]),
+            [43., 71., 84.],
+            [249., 255., 252.],
+        )
     };
     let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(size, size);
     for (row, line) in out
@@ -269,8 +283,9 @@ pub(crate) fn zoom_lens(map: FrostMap, cx: f32, cy: f32, radius: f32, density: f
         for (col, px) in line.iter_mut().enumerate() {
             let x = (col as f32 + 0.5) * step - half;
             let radius_sq = x * x + y * y;
-            let edge = r - radius_sq.sqrt();
-            let cover = (edge / step + 0.5).clamp(0., 1.);
+            let distance = radius_sq.sqrt() / r;
+            let coverage = |radius: f32| ((radius - distance) / feather + 0.5).clamp(0., 1.);
+            let cover = coverage(1.);
             let contact = if cover < 1. {
                 let below = (x * x + (y - 0.035 * r).powi(2)).sqrt() - r;
                 (1. - below / (0.06 * r)).clamp(0., 1.).powi(2) * if map.dark { 0.40 } else { 0.22 }
@@ -284,7 +299,22 @@ pub(crate) fn zoom_lens(map: FrostMap, cx: f32, cy: f32, radius: f32, density: f
             let mut body = [0.; 3];
             if cover > 0. {
                 let (nx, ny) = (x / r, y / r);
-                let bend = 0.97 - 0.26 * (radius_sq / (r * r)).min(1.).powi(3);
+                // One light hits the raised hub and the lip of the recessed scale.
+                let incidence = -0.83 * nx - 0.56 * ny;
+                let light = (0.52 + 0.66 * incidence).clamp(0., 1.);
+                let finish = |(back, front)| mix(back, front, light);
+                let lip = |radius: f32, width: f32| (1. - (distance - radius).abs() / width).max(0.);
+                body = mix(finish(collar), finish(bowl), coverage(0.934));
+                body = mix(body, finish(recess), coverage(0.723));
+                let cast = ((0.80 - (nx - 0.13).hypot(ny - 0.08)) / 0.24).clamp(0., 1.);
+                body = mix(body, shade, 0.61 * cast * cast);
+                body = mix(body, finish(hub), coverage(0.565));
+                let reflection = (0.28 + 0.57 * incidence).clamp(0., 0.65);
+                let bevel = (lip(0.931, 0.032) + 0.62 * lip(0.553, 0.037)).min(1.);
+                body = mix(body, highlight, reflection * bevel);
+                body = mix(body, shade, 0.23 * lip(0.992, 0.037));
+
+                let bend = 0.97 - 0.26 * distance.min(1.).powi(6);
                 let paper = field.at(cx + x * bend, cy + y * bend);
                 let [red, green, blue] = paper;
                 let chroma = ((red.max(green).max(blue) - red.min(green).min(blue)) / 90.).min(1.);
@@ -295,17 +325,7 @@ pub(crate) fn zoom_lens(map: FrostMap, cx: f32, cy: f32, radius: f32, density: f
                     let luma = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.;
                     0.10 + (0.25 + 0.09 * luma) * chroma
                 };
-                body = mix(wash, paper, transmit);
-                // One broad reflection from upper left and a narrow meniscus;
-                // the middle remains quiet behind the printed percentage.
-                let shoulder = (1. - 1.7 * (nx + 0.43).powi(2) - 3.1 * (ny + 0.61).powi(2)).max(0.);
-                let bevel = (1. - edge.max(0.) / rim_width).max(0.);
-                let incidence = (-0.55 * nx - 0.83 * ny).clamp(-1., 1.);
-                body = mix(body, rim, bevel * bevel * (0.59 - 0.10 * incidence));
-                let ridge = (1. - (edge / rim_width - 0.38).abs() / 0.42).max(0.);
-                let reflection = shoulder * shoulder * if map.dark { 0.07 } else { 0.15 }
-                    + ridge * (0.11 + 0.73 * incidence.max(0.).powi(2));
-                body = mix(body, [248., 254., 253.], reflection);
+                body = mix(body, paper, transmit);
             }
             let shadow_ink = [13., 24., 26.];
             let pixel: Rgb = std::array::from_fn(|i| body[i] * cover + shadow_ink[i] * shadow);

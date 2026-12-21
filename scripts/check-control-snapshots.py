@@ -151,8 +151,9 @@ def main():
     marks = radial_marks(image, dict(pose, mode_position=1, pitch=36), scale, 3, "middle")
     with Image.open(images / "instrument-19.png") as source:
         image = source.convert("RGB")
-    dock_right = (image.width + 516 * scale) / 2
-    dimensions = disc(image, dock_right - 50 * scale, image.height - 60 * scale, scale)
+    dial = next(s for s in report["samples"] if s["step"] == 19)
+    cx, cy = (value * scale for value in dial["zoom_center"])
+    dimensions = disc(image, cx, cy, scale)
     counts = [tick_span(folder) for folder in args.wheel_samples or []]
     print(json.dumps({"scale": scale, "circular_edge_error_px": outline, "middle_detent": marks,
                       "zoom_face_physical_px": dimensions, "ticks_on_visible_arc": counts}))

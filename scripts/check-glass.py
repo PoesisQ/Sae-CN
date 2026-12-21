@@ -1,6 +1,7 @@
 """Exercise a native reader on two original colour plates and measure the optical layer."""
 import argparse
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -74,9 +75,12 @@ def measure(folder):
         centers = []
         for cx in (34, im.width / dpi - 78, im.width / dpi - 34):
             crop = im.crop((round((cx-13)*dpi), 0, round((cx+13)*dpi), round(52*dpi)))
-            rows = [i // crop.width for i, rgb in enumerate(crop.getdata())
-                    if max(abs(c-t) for c,t in zip(rgb,ink)) <= 14]
-            assert len(rows) > 10, "Missing toolbar icon"
+            # At 100% DPI only the corners of the fullscreen icon have solid
+            # ink. Include antialiased strokes when measuring the icon bounds.
+            distances = [max(abs(c-t) for c,t in zip(crop.getpixel((x,y)),ink))
+                         for y in range(crop.height) for x in range(crop.width)]
+            rows = [i // crop.width for i, d in enumerate(distances) if d <= 40]
+            assert len(rows) > 10 and min(distances) <= 14, "Missing toolbar icon"
             mid = (min(rows)+max(rows)+1)/(2*dpi)
             assert abs(mid-26) < 1.5, ("Toolbar ink is off center", cx, mid)
             centers.append(round(mid,2))
@@ -195,7 +199,7 @@ def measure_zoom_dial(folder):
                 relief[name] = lit - shaded
                 # Just inside the dock's top lip, the native curve should keep
                 # the page colour even where the low-resolution overlay ends.
-                bay_edges[name] = image.getpixel((round(x), round(y - 45.5 * scale)))[:3]
+                bay_edges[name] = image.getpixel((round(x), round((pose["bay_top"] + 2.5) * scale)))[:3]
             text = image.crop((round(tx-18*scale), round(ty-7*scale),
                                round(tx+18*scale), round(ty+7*scale))).convert("RGB")
             if name in ("dial-night-open", "dial-settled", "dial-preview"):
@@ -227,20 +231,32 @@ def measure_zoom_dial(folder):
     assert not ImageChops.difference(idle, before).getbbox(), "The resting zoom dial is moving"
     assert abs(preview["zoom"] - settled["zoom"]) > .1
     diff = ImageChops.difference(before, after)
-    # Exclude the text band so the percentage alone cannot make this pass.
+    # The index lives on the hub. Lamps surround it on a separate arc.
     rx, ry = diff.width / 2, diff.height / 2
     changed = 0
     for j in range(diff.height):
         dy = j + .5 - ry
-        if abs(dy) <= 9 * scale:
-            continue
         for i in range(diff.width):
             distance2 = ((i + .5 - rx) / rx)**2 + (dy / ry)**2
-            if .58**2 < distance2 < .92**2 and max(diff.getpixel((i, j))) > 24:
+            if .25**2 < distance2 < .51**2 and max(diff.getpixel((i, j))) > 24:
                 changed += 1
     assert changed >= 3*scale**2, ("Percentage changed but index did not rotate", changed)
+
+    def lit_lamps(image):
+        lit = []
+        for i in range(19):
+            angle = math.radians(-108 + i * 12)
+            x = round(rx * (1 + .826 * math.sin(angle)) - .5)
+            y = round(ry * (1 - .826 * math.cos(angle)) - .5)
+            lit.append(min(image.getpixel((x, y))) >= 175)
+        count = sum(lit)
+        assert lit == [True] * count + [False] * (19 - count), lit
+        return count
+
+    lamps = [lit_lamps(image) for image in (before, after)]
+    assert 0 < lamps[0] < lamps[1] < 19, ("Zoom must fill the lamp arc in order", lamps)
     return {"face_rgb": colors, "shoulder_light_delta": relief, "dock_edge_rgb": bay_edges, "minimum_readout_contrast": min(contrasts.values()),
-            "changed_needle_pixels": changed, "idle_face_builds": settled["faces"] - night["faces"],
+            "changed_needle_pixels": changed, "lit_lamps_before_after": lamps, "idle_face_builds": settled["faces"] - night["faces"],
             "preview_face_builds": preview["faces"] - settled["faces"]}
 
 
